@@ -1,0 +1,8 @@
+# OmniSpatial - Cloud-Native Geospatial Engine
+# GDAL must be installed separately (conda install -c conda-forge gdal)
+
+rasterio>=1.3.0
+duckdb>=0.9.0
+pyproj>=3.4.0
+shapely>=2.0.0
+numpy>=1.24.0

@@ -1,0 +1,5 @@
+.env
+hackvenv/
+__pycache__/
+test_data/
+output/
