@@ -1,0 +1,66 @@
+[project]
+name = "omnispatial"
+version = "0.1.0"
+description = "Unified Spatial Reasoning Engine - Cloud-native geospatial data lakehouse with AI-powered intelligence"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    # ===== Layer 1: Data Foundation =====
+    "pyarrow>=14.0.0",
+    "geopandas>=0.14.0",
+    "fiona>=1.9.0",
+    "rasterio>=1.3.0",
+    "shapely>=2.0.0",
+    
+    # Azure Storage (Data Lakehouse)
+    "azure-storage-blob>=12.19.0",
+    "azure-identity>=1.15.0",
+    
+    # ===== Layer 2: Context & Discovery =====
+    "pystac>=1.9.0",
+    "pystac-client>=0.7.0",
+    "neo4j>=5.0.0",
+    
+    # ===== Layer 3: Intelligent Reasoning =====
+    "duckdb>=0.10.0",
+    "langgraph>=0.0.40",
+    "langchain>=0.1.0",
+    "langchain-core>=0.1.0",
+    "sqlglot>=20.0.0",
+    "litellm>=1.0.0",
+    
+    # ===== Layer 4: Interface & Action =====
+    "fastapi>=0.109.0",
+    "uvicorn>=0.27.0",
+    "pydantic>=2.0.0",
+    "pydantic-settings>=2.0.0",
+    
+    # Utilities
+    "python-dotenv>=1.0.0",
+    "rich>=13.0.0",
+    "typer>=0.9.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "azurite",
+    "ruff>=0.1.0",
+    "mypy>=1.8.0",
+]
+
+[project.scripts]
+omnispatial = "main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
