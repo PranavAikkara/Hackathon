@@ -10,10 +10,10 @@ from typing import Any, Optional
 
 from litellm import completion
 from rich.console import Console
-
 from config import get_settings
 from .inspection import ColumnInfo, GeospatialMetadata
-
+from dotenv import load_dotenv
+load_dotenv()
 console = Console()
 
 
@@ -158,6 +158,7 @@ def map_columns_with_llm(
             ],
             temperature=settings.llm.temperature,
             max_tokens=settings.llm.max_tokens,
+            api_key=settings.llm.api_key,
         )
         
         # Extract response content

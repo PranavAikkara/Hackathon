@@ -70,31 +70,61 @@ class SimpleQueryAgent:
         
         return result
     
-    def generate_sql(self, query: str, datasets: list[dict]) -> str:
-        """Generate SQL from natural language query."""
+    def determine_engine(self, query: str, datasets: list[dict]) -> str:
+        """Determine which spatial engine to use based on config."""
+        engine_setting = self.settings.local.spatial_engine
+        
+        # Return configured engine (duckdb or sedonadb)
+        if engine_setting in ["duckdb", "sedonadb"]:
+            return engine_setting
+        
+        # Default to duckdb
+        return "duckdb"
+
+    def generate_sql(self, query: str, datasets: list[dict], engine: str) -> str:
+        """Generate SQL from natural language query for specific engine."""
         
         # Build detailed context about available datasets
         dataset_info = ""
         for ds in datasets:
+            # Clean table name: remove extension, replace spaces/dashes, lowercase
+            raw_name = ds['title'].replace(".parquet", "").replace(".geojson", "")
+            table_name = raw_name.replace(" ", "_").replace("-", "_").lower()
             dataset_info += f"\nDATASET: {ds['title']}\n"
-            dataset_info += f"PATH: {ds['path']}\n"
+            if engine == "sedonadb":
+                dataset_info += f"TABLE_NAME: {table_name}\n"
+            else:
+                dataset_info += f"PATH: {ds['path']}\n"
             dataset_info += "COLUMNS:\n"
             for col in ds.get("columns", []):
                 col_name = col.get("name", col) if isinstance(col, dict) else col
                 col_type = col.get("dtype", "unknown") if isinstance(col, dict) else "unknown"
                 dataset_info += f"  - {col_name} ({col_type})\n"
         
-        prompt = f"""You are a DuckDB SQL expert. Generate a SQL query for the user's request.
-
-{dataset_info}
-
-CRITICAL RULES:
+        if engine == "sedonadb":
+            dialect = "SedonaDB (Spatial SQL)"
+            rules = """
+1. Use TABLE_NAME directly (e.g., SELECT * FROM table_name) - do NOT use read_parquet
+2. Use ONLY the column names listed above
+3. SedonaDB supports ST_* spatial functions (ST_Area, ST_Centroid, ST_Buffer, etc.)
+4. String comparisons are CASE SENSITIVE
+"""
+        else:  # DuckDB
+            dialect = "DuckDB"
+            rules = """
 1. Use read_parquet('path') to query parquet files - use the EXACT path shown above
 2. Use ONLY the column names listed above - do NOT invent column names
 3. If there's an area column like 'area_sqkm', use it directly (don't calculate with ST_Area)
 4. String comparisons are CASE SENSITIVE - use ILIKE for case-insensitive matching
-5. For spatial filters use: ST_Intersects, ST_Contains, ST_DWithin
-6. Return ONLY the SQL query, no explanation or markdown
+"""
+
+        prompt = f"""You are a {dialect} expert. Generate a SQL query for the user's request.
+
+{dataset_info}
+
+CRITICAL RULES:
+{rules}
+5. Return ONLY the SQL query, no explanation or markdown
 
 USER REQUEST: {query}
 
@@ -103,7 +133,7 @@ SQL:"""
         response = completion(
             model=self.settings.llm.model,
             messages=[
-                {"role": "system", "content": "You are a SQL expert. Output only valid DuckDB SQL. No markdown."},
+                {"role": "system", "content": f"You are a {dialect} expert. Output only valid SQL. No markdown."},
                 {"role": "user", "content": prompt}
             ],
             temperature=0.1,
@@ -112,7 +142,7 @@ SQL:"""
         
         sql = response.choices[0].message.content.strip()
         
-        # Clean up SQL (remove markdown code blocks if present)
+        # Clean up SQL
         if sql.startswith("```"):
             sql = sql.split("```")[1]
             if sql.startswith("sql"):
@@ -121,16 +151,35 @@ SQL:"""
         
         return sql
     
-    def execute_sql(self, sql: str) -> list[dict]:
+    def execute_sql(self, sql: str, engine_type: str, datasets: list[dict]) -> list[dict]:
         """Execute SQL and return results."""
-        from layer3_reasoning.duckdb_engine import DuckDBSpatialEngine
+        console.print(f"[dim]Executing on {engine_type.upper()}...[/dim]")
         
-        engine = DuckDBSpatialEngine()
-        try:
-            results = engine.execute(sql)
-            return results
-        finally:
-            engine.close()
+        if engine_type == "sedonadb":
+            from layer3_reasoning.sedonadb_engine import SedonaDBSpatialEngine
+            engine = SedonaDBSpatialEngine()
+            try:
+                # Register tables for SedonaDB
+                for ds in datasets:
+                    # Clean table name: remove extension, replace spaces/dashes, lowercase
+                    raw_name = ds['title'].replace(".parquet", "").replace(".geojson", "")
+                    table_name = raw_name.replace(" ", "_").replace("-", "_").lower()
+                    if ds['path']:
+                        engine.register_parquet(ds['path'], table_name)
+                
+                results = engine.execute(sql)
+                return results
+            finally:
+                engine.close()
+        
+        else:  # DuckDB (default)
+            from layer3_reasoning.duckdb_engine import DuckDBSpatialEngine
+            engine = DuckDBSpatialEngine()
+            try:
+                results = engine.execute(sql)
+                return results
+            finally:
+                engine.close()
     
     def query(self, user_query: str) -> dict:
         """
@@ -156,11 +205,15 @@ SQL:"""
         
         console.print(f"[green]Found {len(datasets)} dataset(s)[/green]")
         
-        # Step 2: Generate SQL
+        # Step 2: Determine Engine
+        engine_type = self.determine_engine(user_query, datasets)
+        console.print(f"[dim]Selected Engine: {engine_type.upper()}[/dim]")
+        
+        # Step 3: Generate SQL
         console.print("[dim]Generating SQL...[/dim]")
         try:
-            sql = self.generate_sql(user_query, datasets)
-            console.print(f"\n[bold yellow]Generated SQL:[/bold yellow]")
+            sql = self.generate_sql(user_query, datasets, engine_type)
+            console.print(f"\n[bold yellow]Generated SQL ({engine_type}):[/bold yellow]")
             console.print(f"[cyan]{sql}[/cyan]\n")
         except Exception as e:
             return {
@@ -168,22 +221,23 @@ SQL:"""
                 "error": f"SQL generation failed: {e}",
             }
         
-        # Step 3: Execute SQL
-        console.print("[dim]Executing query...[/dim]")
+        # Step 4: Execute SQL
         try:
-            results = self.execute_sql(sql)
+            results = self.execute_sql(sql, engine_type, datasets)
             console.print(f"[green]✓ Returned {len(results)} rows[/green]\n")
             
             # Display results
             if results:
                 from rich.table import Table
-                table = Table(title="Results")
+                table = Table(title=f"Results ({engine_type.upper()})")
                 
-                for col in list(results[0].keys())[:8]:
+                # Get columns from the first row of results
+                cols = list(results[0].keys())
+                for col in cols[:8]:
                     table.add_column(str(col))
                 
                 for row in results[:10]:
-                    table.add_row(*[str(v)[:40] for v in list(row.values())[:8]])
+                    table.add_row(*[str(row.get(c, ""))[:40] for c in cols[:8]])
                 
                 console.print(table)
                 
@@ -192,6 +246,7 @@ SQL:"""
             
             return {
                 "status": "success",
+                "engine": engine_type,
                 "sql": sql,
                 "row_count": len(results),
                 "data": results,
@@ -200,6 +255,7 @@ SQL:"""
         except Exception as e:
             return {
                 "status": "error",
+                "engine": engine_type,
                 "sql": sql,
                 "error": f"Query execution failed: {e}",
             }

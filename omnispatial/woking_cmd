@@ -1,0 +1,12 @@
+# Ingest data
+python main.py ingest path/to/data.shp
+
+# List datasets
+python main.py list-data
+
+# Direct SQL
+python main.py sql "SELECT * FROM read_parquet('data/output/sample_landuse.parquet')"
+
+# Natural language query ✅
+python main.py query "show me all records"
+python main.py query "list all data"

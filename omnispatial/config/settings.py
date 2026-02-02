@@ -6,7 +6,7 @@ Loads from environment variables and .env file.
 """
 
 from functools import lru_cache
-from typing import Optional
+from typing import Optional, Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -24,6 +24,14 @@ class LocalSettings(BaseSettings):
     data_dir: str = Field(default="./data")
     output_dir: str = Field(default="./data/output")
     stac_dir: str = Field(default="./data/stac_catalog")
+    
+    # Spatial Engine Selection: "duckdb" or "sedonadb"
+    spatial_engine: Literal["duckdb", "sedonadb"] = Field(
+        default="duckdb", 
+        validation_alias="SPATIAL_ENGINE"
+    )
+    
+
 
 
 class AzureSettings(BaseSettings):

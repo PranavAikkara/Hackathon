@@ -239,9 +239,11 @@ class STACCatalogManager:
         # Create geometry from bounds
         bounds = metadata.get("bounds")
         if bounds:
+            # Convert numpy types to native Python types for JSON serialization
+            bounds = [float(b) for b in bounds]
             geom = box(*bounds)
             geometry = mapping(geom)
-            bbox = list(bounds)
+            bbox = bounds
         else:
             geometry = {"type": "Polygon", "coordinates": [[[-180, -90], [180, -90], [180, 90], [-180, 90], [-180, -90]]]}
             bbox = [-180, -90, 180, 90]

@@ -86,3 +86,6 @@ git_cmd.txt
 .aws-sam
 .aws-sam/
 .aws-sam/*
+
+docs/
+sedona_db/
